@@ -24,7 +24,7 @@
      <t-table row-key="id" :columns="columns" :data="programs" :loading="!programReady&&!programLoadError" hover>
       <template #state="{row}"><t-tag variant="light" :theme="row.state==='active'?'success':'default'">{{state(row)}}</t-tag></template>
       <template #range="{row}">{{range(row)}}</template>
-      <template #products="{row}">{{row.product_ids.join('、')||'不限'}}</template>
+      <template #products="{row}"><span :title="(row.product_labels||row.product_ids).join('、')">{{(row.product_labels||row.product_ids).slice(0,3).join('、')||'不限'}}{{row.product_ids.length>3?' 等 '+row.product_ids.length+' 款':''}}</span></template>
       <template #op="{row}"><t-button theme="default" variant="text" :disabled="row.state==='expired'" @click="openGrant(row)">发放</t-button></template>
       <template #empty><span v-if="programReady && !programs.length">暂无代金券。</span></template>
      </t-table>
@@ -53,7 +53,7 @@
     <t-form-item label="面额" required-mark><t-input v-model="program.amount" placeholder="最多两位小数"></t-input></t-form-item>
     <t-form-item label="开始时间" required-mark><t-date-picker v-model="program.start" enable-time-picker format="YYYY-MM-DD HH:mm:ss" value-type="YYYY-MM-DD HH:mm:ss"></t-date-picker></t-form-item>
     <t-form-item label="结束时间" help="按浏览器所在时区计算。" required-mark><t-date-picker v-model="program.end" enable-time-picker format="YYYY-MM-DD HH:mm:ss" value-type="YYYY-MM-DD HH:mm:ss"></t-date-picker></t-form-item>
-    <t-form-item label="可用商品"><div style="width:100%">
+    <t-form-item label="可用商品"><div style="width:100%;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)">
       <t-space><t-input v-model="lookups.product.text" placeholder="商品名称或编号" clearable @input="resetLookup('product')" @enter="lookup('product')"></t-input><t-button theme="default" :loading="lookups.product.loading" @click="lookup('product')">查询商品</t-button></t-space>
       <p v-if="lookups.product.hint">{{lookups.product.hint}}</p>
       <t-select v-if="lookups.product.rows.length" :value="''" placeholder="核对编号后选择商品" clearable @change="pick('product',$event)"><t-option v-for="p in lookups.product.rows" :key="p.id" :value="p.id" :label="p.label"></t-option></t-select>
@@ -69,7 +69,7 @@
    <t-alert v-if="error" theme="error" :message="error"></t-alert>
    <t-form label-width="110px"  prevent-submit-default>
     <t-form-item label="选择代金券"><t-select :value="Number(grant.program)||''" filterable @change="grant.program=String($event)" placeholder="选择当前列表中的代金券"><t-option v-for="row in programs" :disabled="row.state==='expired'" :key="row.id" :value="Number(row.id)" :label="row.title+' #'+row.id+' · '+row.amount"></t-option></t-select></t-form-item>
-    <t-form-item label="领用客户" required-mark><div style="width:100%">
+    <t-form-item label="领用客户" required-mark><div style="width:100%;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)">
       <t-space><t-input v-model="lookups.client.text" placeholder="客户名称或编号" clearable @input="resetLookup('client')" @enter="lookup('client')"></t-input><t-button theme="default" :loading="lookups.client.loading" @click="lookup('client')">查询客户</t-button></t-space>
       <p v-if="lookups.client.hint">{{lookups.client.hint}}</p>
       <t-select v-if="lookups.client.rows.length" :value="recipient?grant.client:''" placeholder="核对编号后选择客户" clearable @change="pick('client',$event)"><t-option v-for="p in lookups.client.rows" :key="p.id" :value="p.id" :label="p.label"></t-option></t-select>

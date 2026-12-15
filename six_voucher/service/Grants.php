@@ -35,6 +35,12 @@ final class Grants
 
     public static function issue(int $programId, int $clientId): int
     {
+        // Use the same client scope contract as the V10 client detail page.
+        foreach ((array) hook('plugin_check_client_limit', ['client_id' => $clientId]) as $scope) {
+            if ((int) ($scope['status'] ?? 0) === 400) {
+                throw new \InvalidArgumentException('当前账号无权向该客户发放代金券');
+            }
+        }
         return Db::transaction(static function () use ($programId, $clientId) {
             $program = Db::name(Schema::PROGRAM)->where('id', $programId)->lock(true)->find();
             if (!$program || (int) $program['end_at'] <= time() ||
@@ -83,8 +89,23 @@ final class Grants
         if ($status === 'expired') $query->where('end_at', '<=', $now);
         $total = (clone $query)->count();
         $rows = $query->order('id', 'desc')->page($page, $limit)->select()->toArray();
-        return ['list' => array_map(static function ($row) use ($now) { return self::format($row, $now); }, $rows),
-            'total' => $total, 'page' => $page, 'limit' => $limit];
+        $list = array_map(static function ($row) use ($now) { return self::format($row, $now); }, $rows);
+        $ids = [];
+        foreach ($list as $program) {
+            foreach ($program['product_ids'] as $id) $ids[(int) $id] = (int) $id;
+        }
+        $names = [];
+        foreach (array_chunk($ids, 500) as $part) {
+            foreach (Db::name('product')->whereIn('id', $part)->field('id,name')->select()->toArray() as $product) {
+                $names[$product['id']] = $product['name'];
+            }
+        }
+        foreach ($list as $i => $program) {
+            $list[$i]['product_labels'] = array_map(static function ($id) use ($names) {
+                return ($names[$id] ?? '商品已移除').' #'.$id;
+            }, $program['product_ids']);
+        }
+        return ['list' => $list, 'total' => $total, 'page' => $page, 'limit' => $limit];
     }
 
     public static function forClient(int $clientId, int $page = 1, int $limit = 20, string $status = 'available', ?int $grantId = null): array

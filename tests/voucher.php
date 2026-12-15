@@ -78,8 +78,8 @@ namespace {
             description TEXT, host_id INTEGER, product_id INTEGER);
         CREATE TABLE order_tmp (id INTEGER PRIMARY KEY, order_id INTEGER);
         CREATE TABLE 'transaction' (id INTEGER PRIMARY KEY, order_id INTEGER);
-        CREATE TABLE product (id INTEGER PRIMARY KEY);
-        INSERT INTO product VALUES (21),(22);
+        CREATE TABLE product (id INTEGER PRIMARY KEY,name TEXT);
+        INSERT INTO product VALUES (21,'同名'),(22,'同名');
         CREATE TABLE client (id INTEGER PRIMARY KEY, status INTEGER);
         INSERT INTO client VALUES (11,1),(12,1),(13,0);
         CREATE TABLE plugin (name TEXT, module TEXT, status INTEGER, version TEXT);
@@ -104,8 +104,13 @@ namespace {
         Db::$pdo->prepare("INSERT INTO order_item (order_id,type,amount,host_id,product_id) VALUES
             (?,'host','80.00',?,22),(?,'host','20.00',?,21)")->execute([$id, $id * 2, $id, $id * 2 + 1]);
     };
+    function hook($name, $params) {
+        return $name === 'plugin_check_client_limit' && $params['client_id'] === 12 ? [['status'=>400]] : [];
+    }
     $window = ['start_at' => time() - 20, 'end_at' => time() + 3600, 'product_ids' => [21]];
     $program = Grants::create(['title' => 'Example', 'amount' => '30.25'] + $window);
+    check(Grants::programs()['list'][0]['product_labels']===['同名 #21'], 'show scoped product name and id');
+    rejects(static function () use ($program) { Grants::issue($program, 12); }, \InvalidArgumentException::class, 'client scope also applies to manually entered ids');
     $grant = Grants::issue($program, 11);
     check(Grants::issue($program, 11) === $grant, 'repeated issue preserves one grant per customer');
     rejects(static function () use ($program) { Grants::issue($program, 13); }, \InvalidArgumentException::class, 'disabled customer cannot receive a grant');
