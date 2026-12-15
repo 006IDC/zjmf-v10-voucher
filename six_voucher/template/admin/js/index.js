@@ -18,8 +18,11 @@
   function mount() {
     if (!document.querySelector('#voucher-admin')) return;
     new Vue({
-      el: '#voucher-admin',
+      el: '#content', components: {comConfig, comPagination},
       data: {
+        tab:'programs', creating:false, issuing:false, review:null,
+        columns:[['id','ID',80],['title','名称'],['amount','面额',105],['state','状态',108],['range','有效期',310],['products','可用商品'],['op','操作',95]].map(([colKey,title,width])=>({colKey,title,width})),
+        reviewColumns:[['order_id','订单 ID'],['client_id','客户 ID'],['grant_id','领用编号'],['discount','抵扣金额'],['note','核对依据',265],['op','操作',265]].map(([colKey,title,width])=>({colKey,title,width})),
         program: {title: '', amount: '', start: '', end: '', products: ''},
         grant: {program: '', client: ''}, programs: [], page: 1, limit: 20, total: 0,
         keyword: '', status: 'all', busy: false, error: '', notice: '', programSequence: 0, orphanSequence: 0,
@@ -30,6 +33,17 @@
         await Promise.all([this.refresh(), this.refreshOrphans()]);
       },
       methods: {
+        openCreate(){this.error='';this.creating=true;},
+        openGrant(row){this.error='';this.grant.client='';this.grant.program=String(row?row.id:this.grant.program);this.issuing=true;},
+        confirmReview(row,decision){
+          if(this.busy||!this.orphanReady)return;
+          if(!row.note.trim()){this.error='请填写核对依据';return;}
+          this.review={row,decision};
+        },
+        submitReview(){
+          const item=this.review;this.review=null;
+          if(item&&this.orphanReady&&this.orphans.includes(item.row))return this.resolve(item.row,item.decision);
+        },
         async refresh(page = this.page) {
           const sequence = ++this.programSequence;
           this.programReady = false;
@@ -46,7 +60,7 @@
             return true;
           } catch (error) {
             if (sequence !== this.programSequence) return false;
-            if (denied(error)) this.programAccess = false;
+            if (denied(error)) {this.programAccess = false;this.tab='orphans';}
             else this.programLoadError = notify(error);
             return false;
           }
@@ -67,7 +81,7 @@
             return true;
           } catch (error) {
             if (sequence !== this.orphanSequence) return false;
-            if (denied(error)) this.orphanAccess = false;
+            if (denied(error)) {this.orphanAccess = false;this.tab='programs';}
             else this.orphanLoadError = notify(error);
             return false;
           }
@@ -80,8 +94,6 @@
         async resolve(row, decision) {
           if (this.busy) return;
           if (!row.note) { this.error = '请填写核对依据'; return; }
-          const label = decision === 'used' ? '确认已核销' : '确认未付款并退回';
-          if (!window.confirm('订单 #' + row.order_id + '：' + label + '？此操作不可撤销。')) return;
           this.busy = true;
           this.error = this.notice = '';
           try {
@@ -107,13 +119,18 @@
           this.error = this.notice = '';
           try {
             const input = this.program;
+            input.title=input.title.trim();input.products=input.products.trim();
+            if(!input.title||!/^\d+(?:[.]\d{1,2})?$/.test(input.amount)||Number(input.amount)<=0)throw new Error('请填写名称和有效面额，面额最多两位小数。');
+            const stamp=value=>new Date(String(value).replace(' ','T')).getTime()/1000;
+            const start=stamp(input.start),end=stamp(input.end);
+            if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)throw new Error('请核对有效期，结束时间须晚于开始时间。');
             const result = await request('post', 'programs', {
               title: input.title, amount: input.amount,
-              start_at: new Date(input.start).getTime() / 1000, end_at: new Date(input.end).getTime() / 1000,
+              start_at:start, end_at:end,
               product_ids: input.products ? input.products.split(/[,，]/).map(item => item.trim()) : []
             });
             this.page = 1;
-            this.grant.program = result.id;
+            this.grant.program = String(result.id);this.creating=false;this.program={title:'',amount:'',start:'',end:'',products:''};
             this.notice = '已创建代金券。';
             await this.refresh();
           } catch (error) { this.error = notify(error); }
@@ -124,8 +141,9 @@
           this.busy = true;
           this.error = this.notice = '';
           try {
+            if(![this.grant.program,this.grant.client].every(v=>/^[1-9]\d*$/.test(v)))throw new Error('请填写有效的代金券 ID 和客户 ID。');
             const result = await request('post', 'programs/' + this.grant.program + '/issue', {client_id: this.grant.client});
-            this.notice = '已发放，领用编号 #' + result.id;
+            this.issuing=false;this.notice = '已发放，领用编号 #' + result.id;
           } catch (error) { this.error = notify(error); }
           finally { this.busy = false; }
         }

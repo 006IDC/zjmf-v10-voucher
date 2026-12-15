@@ -23,7 +23,7 @@ async function mount(axios) {
     for (const [key, method] of Object.entries(options.methods)) this[key] = method.bind(this);
     this.ready = options.created.call(this);
   }
-  vm.runInNewContext(source, {Vue, Axios: axios, document: {
+  vm.runInNewContext(source, {Vue, comConfig:{}, comPagination:{}, Axios: axios, document: {
     readyState: 'complete', querySelector: () => ({})
   }, window: {confirm: () => true}});
   await view.ready;
@@ -80,7 +80,9 @@ async function mount(axios) {
   });
   const row = action.orphans[0];
   row.note = 'Checked native payment records';
-  const first = action.resolve(row, 'used');
+  action.confirmReview(row, 'used');
+  assert.equal(posts,0);
+  const first = action.submitReview();
   const duplicate = action.resolve(row, 'used');
   assert.equal(posts, 1, 'a second click must not submit twice');
   finishPost(ok({status: 'used', review_id: 7}));
