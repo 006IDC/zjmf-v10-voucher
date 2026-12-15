@@ -124,5 +124,26 @@ async function mount(axios) {
   settleFirst(ok({list: [{id: 1}], total: 1}));
   await old;
   assert.equal(stale.programs[0].id, 2, 'late search must not overwrite newer results');
+  let payload,finish;
+  const lookup=await mount(({url,params,data})=>{
+    if(url.endsWith('programs'))return Promise.resolve(ok(programPage));
+    if(url.endsWith('/issue')){payload=data;return Promise.resolve(ok({id:99}));}
+    if(url==='/client'&&params.keywords==='old')return new Promise(r=>{finish=r;});
+    if(url==='/client')return Promise.resolve(ok({list:[{id:21,username:'测试客户'}]}));
+    if(url==='/product')return Promise.resolve(ok({list:[{id:54,name:'同名商品'},{id:53,name:'同名商品',hidden:1}]}));
+    return Promise.resolve(denied);
+  });
+  lookup.lookups.product.text='同名';await lookup.lookup('product');
+  assert.match(lookup.lookups.product.rows[1].label,/53.*隐藏/);
+  lookup.pick('product','54');lookup.pick('product','54');
+  assert.equal(lookup.chosen.length,1);
+  lookup.openGrant(programPage.list[0]);lookup.lookups.client.text='old';
+  const pending=lookup.lookup('client');lookup.lookups.client.text='new';await lookup.lookup('client');
+  finish(ok({list:[{id:7,username:'旧结果'}]}));await pending;
+  lookup.pick('client','21');lookup.reviewGrant();
+  assert.match(lookup.grantReview.label,/测试客户 #21/);assert.equal(payload,undefined);
+  lookup.resetLookup('client');await lookup.issue();assert.equal(payload,undefined);
+  await lookup.lookup('client');lookup.pick('client','21');lookup.reviewGrant();await lookup.issue();
+  assert.equal(payload.client_id,'21');
   console.log('Voucher admin permission and review shell: PASS');
 })().catch(error => { console.error(error); process.exitCode = 1; });

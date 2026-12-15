@@ -25,7 +25,7 @@
       <template #state="{row}"><t-tag variant="light" :theme="row.state==='active'?'success':'default'">{{state(row)}}</t-tag></template>
       <template #range="{row}">{{range(row)}}</template>
       <template #products="{row}">{{row.product_ids.join('、')||'不限'}}</template>
-      <template #op="{row}"><t-button theme="default" variant="text" @click="openGrant(row)">发放</t-button></template>
+      <template #op="{row}"><t-button theme="default" variant="text" :disabled="row.state==='expired'" @click="openGrant(row)">发放</t-button></template>
       <template #empty><span v-if="programReady && !programs.length">暂无代金券。</span></template>
      </t-table>
      <div class="bottom-box"><com-pagination v-if="total" :total="Number(total)" :page="page" :limit="limit" :page-size-options="[20]" @page-change="refresh($event.current)"></com-pagination></div>
@@ -48,21 +48,39 @@
   </t-card>
   <t-dialog :visible.sync="creating" header="创建代金券" @close="error=''" width="560px" :close-on-overlay-click="false" :confirm-btn="{content:'创建',loading:busy}" @confirm="create">
    <t-alert v-if="error" theme="error" :message="error"></t-alert>
-   <t-form label-width="112px" @submit="create" prevent-submit-default>
+   <t-form label-width="112px"  prevent-submit-default>
     <t-form-item label="名称" required-mark><t-input v-model="program.title" :maxlength="120" placeholder="请输入代金券名称"></t-input></t-form-item>
     <t-form-item label="面额" required-mark><t-input v-model="program.amount" placeholder="最多两位小数"></t-input></t-form-item>
     <t-form-item label="开始时间" required-mark><t-date-picker v-model="program.start" enable-time-picker format="YYYY-MM-DD HH:mm:ss" value-type="YYYY-MM-DD HH:mm:ss"></t-date-picker></t-form-item>
     <t-form-item label="结束时间" help="按浏览器所在时区计算。" required-mark><t-date-picker v-model="program.end" enable-time-picker format="YYYY-MM-DD HH:mm:ss" value-type="YYYY-MM-DD HH:mm:ss"></t-date-picker></t-form-item>
-    <t-form-item label="可用商品 ID" help="多个 ID 用逗号隔开，留空适用于全部新购商品。"><t-input v-model="program.products"></t-input></t-form-item>
+    <t-form-item label="可用商品"><div style="width:100%">
+      <t-space><t-input v-model="lookups.product.text" placeholder="商品名称或编号" clearable @input="resetLookup('product')" @enter="lookup('product')"></t-input><t-button theme="default" :loading="lookups.product.loading" @click="lookup('product')">查询商品</t-button></t-space>
+      <p v-if="lookups.product.hint">{{lookups.product.hint}}</p>
+      <t-select v-if="lookups.product.rows.length" :value="''" placeholder="核对编号后选择商品" clearable @change="pick('product',$event)"><t-option v-for="p in lookups.product.rows" :key="p.id" :value="p.id" :label="p.label"></t-option></t-select>
+
+      <div v-for="(p,i) in chosen" :key="p.id">{{p.label}} <t-link theme="primary" @click="chosen.splice(i,1)">移除</t-link></div>
+      <t-input v-model="program.products" placeholder="也可补充商品编号，用逗号隔开"></t-input>
+      <p v-if="!chosen.length&&!program.products.trim()" style="color:var(--td-warning-color)">未限定商品，适用于全部新购商品。</p>
+     </div>
+    </t-form-item>
    </t-form>
   </t-dialog>
-  <t-dialog :visible.sync="issuing" header="定向发放" @close="error=''" :close-on-overlay-click="false" :confirm-btn="{content:'发放',loading:busy}" @confirm="issue">
+  <t-dialog :visible.sync="issuing" header="定向发放" @close="error=''" :close-on-overlay-click="false" :confirm-btn="{content:'发放',loading:busy}" @confirm="reviewGrant">
    <t-alert v-if="error" theme="error" :message="error"></t-alert>
-   <t-form label-width="110px" @submit="issue" prevent-submit-default>
-    <t-form-item label="选择代金券"><t-select :value="Number(grant.program)||''" filterable @change="grant.program=String($event)" placeholder="选择当前列表中的代金券"><t-option v-for="row in programs" :key="row.id" :value="Number(row.id)" :label="row.title+' · '+row.amount"></t-option></t-select></t-form-item>
-    <t-form-item label="代金券 ID" required-mark><t-input v-model="grant.program" placeholder="也可直接填写代金券 ID"></t-input></t-form-item>
-    <t-form-item label="客户 ID" required-mark><t-input v-model="grant.client" placeholder="请输入领用客户 ID"></t-input></t-form-item>
+   <t-form label-width="110px"  prevent-submit-default>
+    <t-form-item label="选择代金券"><t-select :value="Number(grant.program)||''" filterable @change="grant.program=String($event)" placeholder="选择当前列表中的代金券"><t-option v-for="row in programs" :disabled="row.state==='expired'" :key="row.id" :value="Number(row.id)" :label="row.title+' #'+row.id+' · '+row.amount"></t-option></t-select></t-form-item>
+    <t-form-item label="领用客户" required-mark><div style="width:100%">
+      <t-space><t-input v-model="lookups.client.text" placeholder="客户名称或编号" clearable @input="resetLookup('client')" @enter="lookup('client')"></t-input><t-button theme="default" :loading="lookups.client.loading" @click="lookup('client')">查询客户</t-button></t-space>
+      <p v-if="lookups.client.hint">{{lookups.client.hint}}</p>
+      <t-select v-if="lookups.client.rows.length" :value="recipient?grant.client:''" placeholder="核对编号后选择客户" clearable @change="pick('client',$event)"><t-option v-for="p in lookups.client.rows" :key="p.id" :value="p.id" :label="p.label"></t-option></t-select>
+
+      <t-input v-if="!recipient" v-model="grant.client" placeholder="也可直接输入客户编号"></t-input>
+     </div>
+    </t-form-item>
    </t-form>
+  </t-dialog>
+  <t-dialog :visible="!!grantReview" header="核对领用客户" :close-on-overlay-click="false" @close="grantReview=null" @cancel="grantReview=null" @confirm="issue">
+   <p v-if="grantReview">向 {{grantReview.label}} 发放「{{grantReview.title}} #{{grantReview.program}}」，面额 {{grantReview.amount}}。同一客户重复领取这张券不会新增份数。</p>
   </t-dialog>
   <t-dialog :visible="!!review" header="确认异常订单处理" theme="warning" :close-on-overlay-click="false" @close="review=null" @cancel="review=null" @confirm="submitReview">
    <p v-if="review">订单 #{{review.row.order_id}}，{{review.decision==='used'?'确认已核销':'确认未付款并退回代金券'}}？此操作不可撤销。</p>
