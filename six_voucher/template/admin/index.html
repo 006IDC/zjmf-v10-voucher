@@ -1,7 +1,7 @@
 <div id="content" v-cloak>
  <com-config>
   <t-card id="voucher-admin" class="list-card-container">
-   <t-alert v-if="error" theme="error" :message="error" close @close="error=''"></t-alert>
+   <t-alert v-if="error&&!creating&&!issuing" theme="error" :message="error" close @close="error=''"></t-alert>
    <t-alert v-if="notice" theme="success" :message="notice" close @close="notice=''"></t-alert>
    <t-alert v-if="!programAccess&&!orphanAccess" message="当前角色无代金券管理或异常订单核对权限。"></t-alert>
    <t-tabs v-else v-model="tab">
@@ -46,7 +46,7 @@
     </t-tab-panel>
    </t-tabs>
   </t-card>
-  <t-dialog :visible.sync="creating" header="创建代金券" width="560px" :close-on-overlay-click="false" :confirm-btn="{content:'创建',loading:busy}" @confirm="create">
+  <t-dialog :visible.sync="creating" header="创建代金券" @close="error=''" width="560px" :close-on-overlay-click="false" :confirm-btn="{content:'创建',loading:busy}" @confirm="create">
    <t-alert v-if="error" theme="error" :message="error"></t-alert>
    <t-form label-width="112px" @submit="create" prevent-submit-default>
     <t-form-item label="名称" required-mark><t-input v-model="program.title" :maxlength="120" placeholder="请输入代金券名称"></t-input></t-form-item>
@@ -56,7 +56,7 @@
     <t-form-item label="可用商品 ID" help="多个 ID 用逗号隔开，留空适用于全部新购商品。"><t-input v-model="program.products"></t-input></t-form-item>
    </t-form>
   </t-dialog>
-  <t-dialog :visible.sync="issuing" header="定向发放" :close-on-overlay-click="false" :confirm-btn="{content:'发放',loading:busy}" @confirm="issue">
+  <t-dialog :visible.sync="issuing" header="定向发放" @close="error=''" :close-on-overlay-click="false" :confirm-btn="{content:'发放',loading:busy}" @confirm="issue">
    <t-alert v-if="error" theme="error" :message="error"></t-alert>
    <t-form label-width="110px" @submit="issue" prevent-submit-default>
     <t-form-item label="选择代金券"><t-select :value="Number(grant.program)||''" filterable @change="grant.program=String($event)" placeholder="选择当前列表中的代金券"><t-option v-for="row in programs" :key="row.id" :value="Number(row.id)" :label="row.title+' · '+row.amount"></t-option></t-select></t-form-item>
