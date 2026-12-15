@@ -1,0 +1,17 @@
+.voucher-page,.voucher-page *{box-sizing:border-box}
+.voucher-page{max-width:860px;width:100%;padding:20px;color:#1e293b;font-size:14px;line-height:1.5}
+.voucher-page[v-cloak],#voucher-client[v-cloak]{display:none}
+.voucher-page h2{font-size:22px;line-height:1.4;margin:0 0 16px}
+.voucher-page h3{font-size:18px;line-height:1.4;margin:0 0 12px}
+.voucher-page p,.voucher-page label{font-size:14px;line-height:1.5}
+.voucher-page small{font-size:12px;line-height:1.5}
+.voucher-page form,.voucher-page section{padding:16px;margin:16px 0;border:1px solid #dbe3ef;border-radius:8px;background:#fff;min-width:0}
+.voucher-page label,.voucher-page small{display:block;margin-bottom:10px}
+.voucher-page input:not([type=checkbox]),.voucher-page select{padding:6px 8px;max-width:100%;min-height:36px;font-size:14px;line-height:1.5;font-family:inherit}
+.voucher-page button{display:inline-block;width:auto;max-width:100%;min-height:36px;padding:7px 12px;margin-top:8px;font-size:14px;line-height:1.5;font-family:inherit;white-space:nowrap;word-break:normal}
+.voucher-page input:focus-visible,.voucher-page select:focus-visible,.voucher-page button:focus-visible{outline:2px solid #245ab4;outline-offset:2px}
+.voucher-page [role=alert]{color:#9c2222}
+.voucher-page [role=status]{color:#1d6036}
+.voucher-page fieldset{min-width:0;margin:0 0 12px;border:1px solid #dbe3ef}
+.voucher-page li{margin:9px 0;overflow-wrap:anywhere}
+@media(max-width:600px){.voucher-page{padding:16px 12px}.voucher-page form,.voucher-page section{padding:14px}}

@@ -1,0 +1,47 @@
+<link rel="stylesheet" href="/plugins/addon/six_voucher/template/voucher.css?v=1.0.0">
+</head>
+<body>
+<div id="voucher-client" v-cloak>
+<el-container><aside-menu></aside-menu><el-container><top-menu></top-menu><div class="top-back"></div><el-main>
+<main class="voucher-page">
+  <h2>我的代金券</h2>
+  <p v-if="error" role="alert">{{error}}</p>
+  <p v-if="checkoutUncertain"><a href="/finance.htm">查看账单</a></p>
+  <p v-if="order" role="status">订单 #{{order.order_id}} 已创建，应付 {{order.amount}}。
+    <a href="/finance.htm">查看账单</a>
+  </p>
+  <button type="button" @click="load" :disabled="busy">刷新</button>
+  <section>
+    <h3>已领取</h3>
+    <label>状态 <select v-model="status" @change="filter" :disabled="busy"><option value="available">可用</option><option value="upcoming">未开始</option><option value="reserved">待付款订单</option><option value="used">已使用</option><option value="expired">已过期</option><option value="all">全部</option></select></label>
+    <p v-if="loading">正在刷新代金券和购物车…</p>
+    <p v-else-if="!vouchers.length">此状态下暂无代金券。</p>
+    <ul v-else><li v-for="row in vouchers" :key="row.grant_id">
+      <strong>{{row.title}}</strong> · {{row.amount}} · {{state(row)}} · 至 {{date(row.end_at)}}
+      <span v-if="row.active_order_id"> · 关联订单 #{{row.active_order_id}}</span>
+    </li></ul>
+    <p>此状态共 {{total}} 张 · 第 {{page}} 页</p>
+    <button type="button" @click="turn(-1)" :disabled="busy || page <= 1">上一页</button>
+    <button type="button" @click="turn(1)" :disabled="busy || page * limit >= total">下一页</button>
+  </section>
+  <form @submit.prevent="checkout">
+    <h3>用券结算</h3>
+    <p>将新购商品加入购物车，再在此选择商品和代金券。</p>
+    <p v-if="loading">正在读取购物车…</p>
+    <p v-else-if="!cart.length">购物车为空。</p>
+    <fieldset v-else><legend>购物车商品</legend>
+      <label v-for="item in cart" :key="item.position"><input type="checkbox" v-model="positions" :value="item.position" :disabled="busy || loading || !!item.voucher_hint">
+        {{item.name || ('商品 #' + item.product_id)}} × {{item.qty}} <span v-if="item.voucher_hint">{{item.voucher_hint}}</span>
+      </label>
+    </fieldset>
+    <label>代金券 <select v-model="voucher" :disabled="busy || loading" required>
+      <option value="">请选择</option>
+      <option v-for="row in usable" :key="row.grant_id" :value="row.grant_id">{{row.title}} · {{row.amount}} · 商品 {{row.product_ids.join('、') || '不限'}}</option>
+    </select></label>
+    <small>每张订单使用一张券，最多抵扣一项符合范围的商品。订单至少保留 0.01 待付。</small>
+    <button type="submit" :disabled="busy || loading || !version || !voucher || !positions.length">创建待付款订单</button>
+  </form>
+</main>
+</el-main></el-container></el-container>
+</div>
+<script defer src="/plugins/addon/six_voucher/template/clientarea/js-index.js?v=1.0.0"></script>

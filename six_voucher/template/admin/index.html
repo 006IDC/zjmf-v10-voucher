@@ -1,0 +1,55 @@
+<link rel="stylesheet" href="/plugins/addon/six_voucher/template/voucher.css?v=1.0.0">
+<div id="content"><main id="voucher-admin" class="voucher-page" v-cloak>
+  <h2>代金券</h2>
+  <p v-if="error" role="alert">{{error}}</p>
+  <p v-if="notice" role="status">{{notice}}</p>
+  <form v-if="programAccess" @submit.prevent="create">
+    <h3>创建代金券</h3>
+    <label>名称 <input v-model.trim="program.title" maxlength="120" required></label>
+    <label>面额 <input v-model="program.amount" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" required></label>
+    <label>开始时间 <input v-model="program.start" type="datetime-local" required></label>
+    <label>结束时间 <input v-model="program.end" type="datetime-local" required></label>
+    <label>可用商品 ID <input v-model.trim="program.products" placeholder="逗号隔开"></label>
+    <small>留空适用于全部新购商品。有效期按浏览器时区输入。</small>
+    <button type="submit" :disabled="busy">创建</button>
+  </form>
+  <form v-if="programAccess" @submit.prevent="issue">
+    <h3>定向发放</h3>
+    <label>代金券 <select v-model="grant.program">
+      <option value="">请选择</option>
+      <option v-for="row in programs" :key="row.id" :value="row.id">{{row.title}} · {{row.amount}}</option>
+    </select></label>
+    <label>或填写代金券 ID <input v-model="grant.program" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+    <label>客户 ID <input v-model="grant.client" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+    <button type="submit" :disabled="busy">发放</button>
+  </form>
+  <section v-if="programAccess">
+    <h3>已创建</h3>
+    <p v-if="programLoadError" role="alert">{{programLoadError}}</p>
+    <form @submit.prevent="search"><label>按名称筛选 <input v-model.trim="keyword" maxlength="120"></label><label>状态 <select v-model="status" @change="search"><option value="all">全部</option><option value="active">进行中</option><option value="upcoming">未开始</option><option value="expired">已过期</option></select></label><button type="submit">查询</button></form>
+    <p v-if="programReady && !programs.length">暂无代金券。</p>
+    <ul v-if="programReady && programs.length"><li v-for="row in programs" :key="row.id">
+      <strong>{{ row.title }}</strong> · {{ row.amount }} · {{ state(row) }} · {{ range(row) }} · 商品 {{row.product_ids.join('、') || '不限'}}
+    </li></ul>
+    <p>共 {{total}} 张 · 第 {{page}} 页</p>
+    <button type="button" @click="turn(-1)" :disabled="page <= 1">上一页</button>
+    <button type="button" @click="turn(1)" :disabled="page * limit >= total">下一页</button>
+  </section>
+  <section v-if="orphanAccess">
+    <h3>已删除订单的待核代金券</h3>
+    <p v-if="orphanLoadError" role="alert">{{orphanLoadError}}</p>
+    <p>订单已不存在时，系统不会自动退券。核对付款记录后，由具备异常订单核对权限的管理员结案。</p>
+    <button type="button" @click="refreshOrphans()" :disabled="busy">刷新待核列表</button>
+    <p v-if="orphanReady && !orphans.length">暂无需要人工核对的已删除订单。</p>
+    <ul v-if="orphanReady && orphans.length"><li v-for="row in orphans" :key="row.id">
+      订单 #{{row.order_id}} · 客户 #{{row.client_id}} · 代金券 #{{row.grant_id}} · 抵扣 {{(row.discount_cents / 100).toFixed(2)}}
+      <label>核对依据 <input v-model.trim="row.note" maxlength="500" placeholder="填写实际查询的付款、订单记录" required></label>
+      <button type="button" @click="resolve(row, 'used')" :disabled="busy">确认已核销</button>
+      <button type="button" @click="resolve(row, 'released')" :disabled="busy">确认未付款并退回</button>
+    </li></ul>
+    <p>共 {{orphanTotal}} 条 · 第 {{orphanPage}} 页</p>
+    <button type="button" @click="turnOrphans(-1)" :disabled="orphanPage <= 1 || busy">上一页</button>
+    <button type="button" @click="turnOrphans(1)" :disabled="orphanPage * limit >= orphanTotal || busy">下一页</button>
+  </section>
+</main></div>
+<script defer src="/plugins/addon/six_voucher/template/admin/js/index.js?v=1.0.0"></script>
