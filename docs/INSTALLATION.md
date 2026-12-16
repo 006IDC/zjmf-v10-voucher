@@ -2,7 +2,7 @@
 
 给指定客户发固定金额的代金券，可限制使用时间和商品。客户在「我的代金券」里选券下单。
 
-[下载 six_voucher-1.0.0.zip](https://github.com/006IDC/zjmf-v10-voucher/releases/download/v1.0.0/six_voucher-1.0.0.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-voucher/releases/download/v1.0.0/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
+[下载 six_voucher-1.0.0.zip](https://github.com/006IDC/zjmf-v10-voucher/releases/download/v1.0.0-r2/six_voucher-1.0.0.zip) · [下载校验文件](https://github.com/006IDC/zjmf-v10-voucher/releases/download/v1.0.0-r2/SHA256SUMS.txt) · [适用环境](COMPATIBILITY.md)
 
 ## 首次安装
 

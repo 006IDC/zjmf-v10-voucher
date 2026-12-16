@@ -6,5 +6,6 @@
   "install_directory": "public/plugins/addon/six_voucher",
   "extract_to": "public/plugins/",
   "checksum_file": "SHA256SUMS.txt",
-  "archive_time_utc": "2026-12-15T12:00:00Z"
+  "archive_time_utc": "2026-12-15T12:00:00Z",
+  "release_tag": "v1.0.0-r2"
 }
