@@ -10,7 +10,7 @@ namespace app\home\model {
         }
         public function settle($positions, $custom) {
             self::$calls++;
-            if (self::$calls < 3) return ['status' => 410];
+            if (self::$calls < 4) return ['status' => 410];
             if (isset($custom['grant'])) throw new \RuntimeException('Voucher ran before native prices settled');
             $GLOBALS['net'] = 12480;
             $event = ['id' => 8, 'customfield' => $custom];
@@ -70,22 +70,27 @@ namespace {
         public function param($key, $default = null) { return $this->params[$key] ?? $default; }
     };
     $data = $controller->available()['data'];
-    if (array_map('boolval', array_column($data['cart'], 'voucher_hint')) !== [true, false, false]) {
-        throw new RuntimeException('Only generic exclusions may block a line');
+    if (count($data['cart']) !== 3 || array_column($data['cart'], 'voucher_hint') !== []) {
+        throw new RuntimeException('Cart flags must not change voucher selection');
     }
-    request()->params = ['cart_version' => $data['cart_version'], 'grant_id' => 1, 'positions' => [0, '1']];
+    request()->params = ['cart_version' => $data['cart_version'], 'grant_id' => 1, 'positions' => [3]];
     $result = $controller->checkout();
-    if ($result['status'] !== 400 || strpos($result['msg'], '代金券') === false || CartModel::$calls) {
-        throw new RuntimeException('Reject mixed selection before settling');
+    if ($result['status'] !== 400 || CartModel::$calls) {
+        throw new RuntimeException('Invalid cart position must still be rejected');
+    }
+    request()->params['positions'] = [0];
+    if ($controller->checkout()['status'] !== 410 || CartModel::$calls !== 1) {
+        throw new RuntimeException('A legacy exclusion must not prevent native checkout');
     }
     request()->params['positions'] = ['1'];
-    if ($controller->checkout()['status'] !== 410 || CartModel::$calls !== 1) {
+    if ($controller->checkout()['status'] !== 410 || CartModel::$calls !== 2) {
         throw new RuntimeException('An unrelated plugin field must not block native checkout');
     }
     request()->params['positions'] = [2];
-    if ($controller->checkout()['status'] !== 410 || CartModel::$calls !== 2) {
+    if ($controller->checkout()['status'] !== 410 || CartModel::$calls !== 3) {
         throw new RuntimeException('Ordinary lines still settle');
     }
+    request()->params['positions'] = [0];
     $response = $controller->checkout();
     if (($response['data']['amount'] ?? null) !== 10880) throw new RuntimeException('Apply voucher once after ordinary discounts');
     foreach ($listeners as $listener) $listener($lastEvent);

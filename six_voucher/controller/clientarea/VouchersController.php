@@ -42,8 +42,7 @@ class VouchersController extends PluginBaseController
             $items = [];
             foreach ($cart as $position => $item) {
                 $items[] = ['position' => $position, 'product_id' => $item['product_id'],
-                    'name' => $item['name'], 'qty' => $item['qty'],
-                    'voucher_hint' => self::voucherHint($item, (int) $position)];
+                    'name' => $item['name'], 'qty' => $item['qty']];
             }
             return ['status' => 200, 'data' => ['vouchers' => Grants::forClient($clientId,
                 max(1, (int) request()->param('page', 1)), max(1, min(100, (int) request()->param('limit', 20))),
@@ -72,10 +71,6 @@ class VouchersController extends PluginBaseController
                     !array_key_exists($position, $cart)) {
                     throw new \InvalidArgumentException('购物车商品位置无效');
                 }
-                $hint = self::voucherHint($cart[$position], (int) $position);
-                if ($hint !== '') {
-                    throw new \InvalidArgumentException($hint);
-                }
             }
             Grants::eligibleProgram($grant, $clientId);
             // Run last in V10's own order transaction, before saving the cart,
@@ -99,14 +94,6 @@ class VouchersController extends PluginBaseController
                 $active = false;
             }
         });
-    }
-
-    private static function voucherHint(array $item, int $position): string
-    {
-        // V10 merges home_cart_index fields by product, including repeated items.
-        $fields = (array) ($item['customfield'] ?? []);
-        return in_array($position, (array) ($fields['voucher_excluded_positions'] ?? []), true)
-            ? '该商品权益不能与代金券叠加，请单独结算' : '';
     }
 
     private static function cartVersion(array $cart): string

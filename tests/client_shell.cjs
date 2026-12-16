@@ -11,7 +11,8 @@ for (const view of ['pc', 'mobile']) {
   assert.doesNotMatch(html, /href="(?:\.\/)?[^/"#?]+\.htm"/, 'relative native page links break below /plugin/:id/');
   const version = require('../docs/RELEASE-ASSETS.json').version.slice(1);
   assert.ok(html.includes(`js-index.js?v=${version}"`), 'upgraded page must refresh its client script');
-  assert.ok(html.includes(':disabled="busy || loading || !!item.voucher_hint"') && html.includes('{{item.voucher_hint}}'));
+  assert.doesNotMatch(html, /voucher_hint|voucher_excluded_positions/);
+  assert.match(html, /v-model="positions"[^>]*:disabled="busy \|\| loading"/, 'only lock cart selection while loading or submitting');
   assert.match(html, /v-model="voucher" :disabled="busy \|\| loading"/, 'voucher selection must lock during checkout');
   assert.match(html, /v-model="status" @change="filter" :disabled="busy"/, 'filter must lock during checkout');
   assert.match(html, /v-model="status"/, 'client must expose voucher status filter');
