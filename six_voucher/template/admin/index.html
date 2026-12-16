@@ -1,55 +1,90 @@
-<link rel="stylesheet" href="/plugins/addon/six_voucher/template/voucher.css?v=1.0.0">
-<div id="content"><main id="voucher-admin" class="voucher-page" v-cloak>
-  <h2>代金券</h2>
-  <p v-if="error" role="alert">{{error}}</p>
-  <p v-if="notice" role="status">{{notice}}</p>
-  <form v-if="programAccess" @submit.prevent="create">
-    <h3>创建代金券</h3>
-    <label>名称 <input v-model.trim="program.title" maxlength="120" required></label>
-    <label>面额 <input v-model="program.amount" inputmode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" required></label>
-    <label>开始时间 <input v-model="program.start" type="datetime-local" required></label>
-    <label>结束时间 <input v-model="program.end" type="datetime-local" required></label>
-    <label>可用商品 ID <input v-model.trim="program.products" placeholder="逗号隔开"></label>
-    <small>留空适用于全部新购商品。有效期按浏览器时区输入。</small>
-    <button type="submit" :disabled="busy">创建</button>
-  </form>
-  <form v-if="programAccess" @submit.prevent="issue">
-    <h3>定向发放</h3>
-    <label>代金券 <select v-model="grant.program">
-      <option value="">请选择</option>
-      <option v-for="row in programs" :key="row.id" :value="row.id">{{row.title}} · {{row.amount}}</option>
-    </select></label>
-    <label>或填写代金券 ID <input v-model="grant.program" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
-    <label>客户 ID <input v-model="grant.client" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
-    <button type="submit" :disabled="busy">发放</button>
-  </form>
-  <section v-if="programAccess">
-    <h3>已创建</h3>
-    <p v-if="programLoadError" role="alert">{{programLoadError}}</p>
-    <form @submit.prevent="search"><label>按名称筛选 <input v-model.trim="keyword" maxlength="120"></label><label>状态 <select v-model="status" @change="search"><option value="all">全部</option><option value="active">进行中</option><option value="upcoming">未开始</option><option value="expired">已过期</option></select></label><button type="submit">查询</button></form>
-    <p v-if="programReady && !programs.length">暂无代金券。</p>
-    <ul v-if="programReady && programs.length"><li v-for="row in programs" :key="row.id">
-      <strong>{{ row.title }}</strong> · {{ row.amount }} · {{ state(row) }} · {{ range(row) }} · 商品 {{row.product_ids.join('、') || '不限'}}
-    </li></ul>
-    <p>共 {{total}} 张 · 第 {{page}} 页</p>
-    <button type="button" @click="turn(-1)" :disabled="page <= 1">上一页</button>
-    <button type="button" @click="turn(1)" :disabled="page * limit >= total">下一页</button>
-  </section>
-  <section v-if="orphanAccess">
-    <h3>已删除订单的待核代金券</h3>
-    <p v-if="orphanLoadError" role="alert">{{orphanLoadError}}</p>
-    <p>订单已不存在时，系统不会自动退券。核对付款记录后，由具备异常订单核对权限的管理员结案。</p>
-    <button type="button" @click="refreshOrphans()" :disabled="busy">刷新待核列表</button>
-    <p v-if="orphanReady && !orphans.length">暂无需要人工核对的已删除订单。</p>
-    <ul v-if="orphanReady && orphans.length"><li v-for="row in orphans" :key="row.id">
-      订单 #{{row.order_id}} · 客户 #{{row.client_id}} · 代金券 #{{row.grant_id}} · 抵扣 {{(row.discount_cents / 100).toFixed(2)}}
-      <label>核对依据 <input v-model.trim="row.note" maxlength="500" placeholder="填写实际查询的付款、订单记录" required></label>
-      <button type="button" @click="resolve(row, 'used')" :disabled="busy">确认已核销</button>
-      <button type="button" @click="resolve(row, 'released')" :disabled="busy">确认未付款并退回</button>
-    </li></ul>
-    <p>共 {{orphanTotal}} 条 · 第 {{orphanPage}} 页</p>
-    <button type="button" @click="turnOrphans(-1)" :disabled="orphanPage <= 1 || busy">上一页</button>
-    <button type="button" @click="turnOrphans(1)" :disabled="orphanPage * limit >= orphanTotal || busy">下一页</button>
-  </section>
-</main></div>
+<div id="content" v-cloak>
+ <com-config>
+  <t-card id="voucher-admin" class="list-card-container">
+   <t-alert v-if="error&&!creating&&!issuing" theme="error" :message="error" close @close="error=''"></t-alert>
+   <t-alert v-if="notice" theme="success" :message="notice" close @close="notice=''"></t-alert>
+   <t-alert v-if="!programAccess&&!orphanAccess" message="当前角色无代金券管理或异常订单核对权限。"></t-alert>
+   <t-tabs v-else v-model="tab">
+    <t-tab-panel v-if="programAccess" label="代金券管理" value="programs">
+     <div class="common-header top">
+      <t-space>
+       <t-button @click="openCreate">创建代金券</t-button>
+       <t-button theme="default" @click="openGrant()">定向发放</t-button>
+      </t-space>
+      <t-space size="small">
+       <t-input v-model="keyword" :maxlength="120" clearable placeholder="搜索代金券名称" @enter="search"></t-input>
+       <t-select v-model="status" @change="search" style="width:125px">
+        <t-option value="all" label="全部状态"></t-option><t-option value="active" label="进行中"></t-option>
+        <t-option value="upcoming" label="未开始"></t-option><t-option value="expired" label="已过期"></t-option>
+       </t-select>
+       <t-button @click="search">查询</t-button>
+      </t-space>
+     </div>
+     <t-alert v-if="programLoadError" theme="error" :message="programLoadError"></t-alert>
+     <t-table row-key="id" :columns="columns" :data="programs" :loading="!programReady&&!programLoadError" hover>
+      <template #state="{row}"><t-tag variant="light" :theme="row.state==='active'?'success':'default'">{{state(row)}}</t-tag></template>
+      <template #range="{row}">{{range(row)}}</template>
+      <template #products="{row}"><span :title="(row.product_labels||row.product_ids).join('、')">{{(row.product_labels||row.product_ids).slice(0,3).join('、')||'不限'}}{{row.product_ids.length>3?' 等 '+row.product_ids.length+' 款':''}}</span></template>
+      <template #op="{row}"><t-button theme="default" variant="text" :disabled="row.state==='expired'" @click="openGrant(row)">发放</t-button></template>
+      <template #empty><span v-if="programReady && !programs.length">暂无代金券。</span></template>
+     </t-table>
+     <div class="bottom-box"><com-pagination v-if="total" :total="Number(total)" :page="page" :limit="limit" :page-size-options="[20]" @page-change="refresh($event.current)"></com-pagination></div>
+    </t-tab-panel>
+    <t-tab-panel v-if="orphanAccess" label="异常订单核对" value="orphans">
+     <div class="common-header top"><span>订单已删除时系统不会自动退券。请核实付款记录后再结案。</span><t-button theme="default" :disabled="busy" @click="refreshOrphans()">刷新待核列表</t-button></div>
+     <t-alert v-if="orphanLoadError" theme="error" :message="orphanLoadError"></t-alert>
+     <t-table row-key="id" :columns="reviewColumns" :data="orphanReady?orphans:[]" :loading="!orphanReady&&!orphanLoadError" hover>
+      <template #discount="{row}">{{(row.discount_cents/100).toFixed(2)}}</template>
+      <template #note="{row}"><t-input v-model="row.note" :maxlength="500" placeholder="填写付款或订单核对依据"></t-input></template>
+      <template #op="{row}">
+       <t-button theme="default" variant="text" :disabled="busy" @click="confirmReview(row,'used')">确认已核销</t-button>
+       <t-button theme="danger" variant="text" :disabled="busy" @click="confirmReview(row,'released')">确认未付款并退回</t-button>
+      </template>
+      <template #empty><span v-if="orphanReady && !orphans.length">暂无需要人工核对的已删除订单。</span></template>
+     </t-table>
+     <div class="bottom-box"><com-pagination v-if="orphanTotal" :total="Number(orphanTotal)" :page="orphanPage" :limit="limit" :page-size-options="[20]" :disabled="busy" @page-change="refreshOrphans($event.current)"></com-pagination></div>
+    </t-tab-panel>
+   </t-tabs>
+  </t-card>
+  <t-dialog :visible.sync="creating" header="创建代金券" @close="error=''" width="560px" :close-on-overlay-click="false" :confirm-btn="{content:'创建',loading:busy}" @confirm="create">
+   <t-alert v-if="error" theme="error" :message="error"></t-alert>
+   <t-form label-width="112px"  prevent-submit-default>
+    <t-form-item label="名称" required-mark><t-input v-model="program.title" :maxlength="120" placeholder="请输入代金券名称"></t-input></t-form-item>
+    <t-form-item label="面额" required-mark><t-input v-model="program.amount" placeholder="最多两位小数"></t-input></t-form-item>
+    <t-form-item label="开始时间" required-mark><t-date-picker v-model="program.start" enable-time-picker format="YYYY-MM-DD HH:mm:ss" value-type="YYYY-MM-DD HH:mm:ss"></t-date-picker></t-form-item>
+    <t-form-item label="结束时间" help="按浏览器所在时区计算。" required-mark><t-date-picker v-model="program.end" enable-time-picker format="YYYY-MM-DD HH:mm:ss" value-type="YYYY-MM-DD HH:mm:ss"></t-date-picker></t-form-item>
+    <t-form-item label="可用商品"><div style="width:100%;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)">
+      <t-space><t-input v-model="lookups.product.text" placeholder="商品名称或编号" clearable @input="resetLookup('product')" @enter="lookup('product')"></t-input><t-button theme="default" :loading="lookups.product.loading" @click="lookup('product')">查询商品</t-button></t-space>
+      <p v-if="lookups.product.hint">{{lookups.product.hint}}</p>
+      <t-select v-if="lookups.product.rows.length" :value="''" placeholder="核对编号后选择商品" clearable @change="pick('product',$event)"><t-option v-for="p in lookups.product.rows" :key="p.id" :value="p.id" :label="p.label"></t-option></t-select>
+
+      <div v-for="(p,i) in chosen" :key="p.id">{{p.label}} <t-link theme="primary" @click="chosen.splice(i,1)">移除</t-link></div>
+      <t-input v-model="program.products" placeholder="也可补充商品编号，用逗号隔开"></t-input>
+      <p v-if="!chosen.length&&!program.products.trim()" style="color:var(--td-warning-color)">未限定商品，适用于全部新购商品。</p>
+     </div>
+    </t-form-item>
+   </t-form>
+  </t-dialog>
+  <t-dialog :visible.sync="issuing" header="定向发放" @close="error=''" :close-on-overlay-click="false" :confirm-btn="{content:'发放',loading:busy}" @confirm="reviewGrant">
+   <t-alert v-if="error" theme="error" :message="error"></t-alert>
+   <t-form label-width="110px"  prevent-submit-default>
+    <t-form-item label="选择代金券"><t-select :value="Number(grant.program)||''" filterable @change="grant.program=String($event)" placeholder="选择当前列表中的代金券"><t-option v-for="row in programs" :disabled="row.state==='expired'" :key="row.id" :value="Number(row.id)" :label="row.title+' #'+row.id+' · '+row.amount"></t-option></t-select></t-form-item>
+    <t-form-item label="领用客户" required-mark><div style="width:100%;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)">
+      <t-space><t-input v-model="lookups.client.text" placeholder="客户名称或编号" clearable @input="resetLookup('client')" @enter="lookup('client')"></t-input><t-button theme="default" :loading="lookups.client.loading" @click="lookup('client')">查询客户</t-button></t-space>
+      <p v-if="lookups.client.hint">{{lookups.client.hint}}</p>
+      <t-select v-if="lookups.client.rows.length" :value="recipient?grant.client:''" placeholder="核对编号后选择客户" clearable @change="pick('client',$event)"><t-option v-for="p in lookups.client.rows" :key="p.id" :value="p.id" :label="p.label"></t-option></t-select>
+
+      <t-input v-if="!recipient" v-model="grant.client" placeholder="也可直接输入客户编号"></t-input>
+     </div>
+    </t-form-item>
+   </t-form>
+  </t-dialog>
+  <t-dialog :visible="!!grantReview" header="核对领用客户" :close-on-overlay-click="false" @close="grantReview=null" @cancel="grantReview=null" @confirm="issue">
+   <p v-if="grantReview">向 {{grantReview.label}} 发放「{{grantReview.title}} #{{grantReview.program}}」，面额 {{grantReview.amount}}。同一客户重复领取这张券不会新增份数。</p>
+  </t-dialog>
+  <t-dialog :visible="!!review" header="确认异常订单处理" theme="warning" :close-on-overlay-click="false" @close="review=null" @cancel="review=null" @confirm="submitReview">
+   <p v-if="review">订单 #{{review.row.order_id}}，{{review.decision==='used'?'确认已核销':'确认未付款并退回代金券'}}？此操作不可撤销。</p>
+  </t-dialog>
+ </com-config>
+</div>
 <script defer src="/plugins/addon/six_voucher/template/admin/js/index.js?v=1.0.0"></script>

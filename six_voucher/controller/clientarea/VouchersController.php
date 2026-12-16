@@ -42,8 +42,7 @@ class VouchersController extends PluginBaseController
             $items = [];
             foreach ($cart as $position => $item) {
                 $items[] = ['position' => $position, 'product_id' => $item['product_id'],
-                    'name' => $item['name'], 'qty' => $item['qty'],
-                    'voucher_hint' => self::voucherHint($item, (int) $position)];
+                    'name' => $item['name'], 'qty' => $item['qty']];
             }
             return ['status' => 200, 'data' => ['vouchers' => Grants::forClient($clientId,
                 max(1, (int) request()->param('page', 1)), max(1, min(100, (int) request()->param('limit', 20))),
@@ -72,32 +71,29 @@ class VouchersController extends PluginBaseController
                     !array_key_exists($position, $cart)) {
                     throw new \InvalidArgumentException('购物车商品位置无效');
                 }
-                $hint = self::voucherHint($cart[$position], (int) $position);
-                if ($hint !== '') {
-                    throw new \InvalidArgumentException($hint);
-                }
             }
             Grants::eligibleProgram($grant, $clientId);
-            return Db::transaction(static function () use ($cartModel, $positions, $grant, $input) {
-                $result = $cartModel->settle($positions, [Checkout::FIELD => $grant], $input);
-                if (($result['status'] ?? null) !== 200) {
-                    return $result;
+            // Run last in V10's own order transaction, before saving the cart,
+            // automatic payment or notifications. Never change global hook priority.
+            $marker = bin2hex(random_bytes(16));
+            $active = true;
+            add_hook('after_order_create', static function ($event) use (&$active, $marker, $grant) {
+                if (!$active || ($event['customfield']['six_voucher_checkout'] ?? null) !== $marker) {
+                    return;
                 }
-                $orderId = (int) ($result['data']['order_id'] ?? 0);
+                $active = false;
+                $orderId = (int) ($event['id'] ?? 0);
+                Checkout::attach(['id' => $orderId, 'customfield' => [Checkout::FIELD => $grant]]);
                 if (!Db::name(Schema::USE)->where('order_id', $orderId)->where('grant_id', $grant)->find()) {
                     throw new \RuntimeException('原生结算未保存代金券抵扣');
                 }
-                return $result;
             });
+            try {
+                return $cartModel->settle($positions, ['six_voucher_checkout' => $marker], $input);
+            } finally {
+                $active = false;
+            }
         });
-    }
-
-    private static function voucherHint(array $item, int $position): string
-    {
-        // V10 merges home_cart_index fields by product, including repeated items.
-        $fields = (array) ($item['customfield'] ?? []);
-        return in_array($position, (array) ($fields['voucher_excluded_positions'] ?? []), true)
-            ? '该商品权益不能与代金券叠加，请单独结算' : '';
     }
 
     private static function cartVersion(array $cart): string

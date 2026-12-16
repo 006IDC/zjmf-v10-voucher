@@ -30,8 +30,8 @@
     <p v-if="loading">正在读取购物车…</p>
     <p v-else-if="!cart.length">购物车为空。</p>
     <fieldset v-else><legend>购物车商品</legend>
-      <label v-for="item in cart" :key="item.position"><input type="checkbox" v-model="positions" :value="item.position" :disabled="busy || loading || !!item.voucher_hint">
-        {{item.name || ('商品 #' + item.product_id)}} × {{item.qty}} <span v-if="item.voucher_hint">{{item.voucher_hint}}</span>
+      <label v-for="item in cart" :key="item.position"><input type="checkbox" v-model="positions" :value="item.position" :disabled="busy || loading">
+        {{item.name || ('商品 #' + item.product_id)}} × {{item.qty}}
       </label>
     </fieldset>
     <label>代金券 <select v-model="voucher" :disabled="busy || loading" required>
