@@ -78,32 +78,26 @@ class VouchersController extends PluginBaseController
                 }
             }
             Grants::eligibleProgram($grant, $clientId);
-            return Db::transaction(static function () use ($cartModel, $positions, $grant, $input) {
-                // V10 runs the installed price adjustments in registration order. Append
-                // this checkout to the same transaction, before the core saves the cart.
-                $marker = bin2hex(random_bytes(16));
-                $active = true;
-                add_hook('after_order_create', static function ($event) use (&$active, $marker, $grant) {
-                    if (!$active || ($event['customfield']['six_voucher_checkout'] ?? null) !== $marker) {
-                        return;
-                    }
-                    $active = false;
-                    Checkout::attach(['id' => $event['id'], 'customfield' => [Checkout::FIELD => $grant]]);
-                });
-                try {
-                    $result = $cartModel->settle($positions, ['six_voucher_checkout' => $marker], $input);
-                } finally {
-                    $active = false;
+            // Run last in V10's own order transaction, before saving the cart,
+            // automatic payment or notifications. Never change global hook priority.
+            $marker = bin2hex(random_bytes(16));
+            $active = true;
+            add_hook('after_order_create', static function ($event) use (&$active, $marker, $grant) {
+                if (!$active || ($event['customfield']['six_voucher_checkout'] ?? null) !== $marker) {
+                    return;
                 }
-                if (($result['status'] ?? null) !== 200) {
-                    return $result;
-                }
-                $orderId = (int) ($result['data']['order_id'] ?? 0);
+                $active = false;
+                $orderId = (int) ($event['id'] ?? 0);
+                Checkout::attach(['id' => $orderId, 'customfield' => [Checkout::FIELD => $grant]]);
                 if (!Db::name(Schema::USE)->where('order_id', $orderId)->where('grant_id', $grant)->find()) {
                     throw new \RuntimeException('原生结算未保存代金券抵扣');
                 }
-                return $result;
             });
+            try {
+                return $cartModel->settle($positions, ['six_voucher_checkout' => $marker], $input);
+            } finally {
+                $active = false;
+            }
         });
     }
 

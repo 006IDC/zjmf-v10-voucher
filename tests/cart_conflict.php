@@ -15,6 +15,7 @@ namespace app\home\model {
             $GLOBALS['net'] = 12480;
             $event = ['id' => 8, 'customfield' => $custom];
             foreach ($GLOBALS['listeners'] as $handler) $handler($event);
+            if (empty($GLOBALS['checked'])) throw new \RuntimeException('Voucher not checked before native commit');
             $GLOBALS['lastEvent'] = $event;
             return ['status'=>200, 'data'=>['order_id'=>8,'amount'=>$GLOBALS['net']]];
         }
@@ -29,7 +30,7 @@ namespace app\home\validate {
 namespace think\facade { class Db {
         public static function name($table) { return new self(); }
         public function where(...$args) { return $this; }
-        public function find() { return $GLOBALS['use'] ?? null; }
+        public function find() { $GLOBALS['checked'] = true; return $GLOBALS['use'] ?? null; }
         public static function transaction($fn) { return $fn(); } } }
 namespace addon\six_voucher\service {
     class Schema {
