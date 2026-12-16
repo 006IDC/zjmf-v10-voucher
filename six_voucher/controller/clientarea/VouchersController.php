@@ -79,7 +79,22 @@ class VouchersController extends PluginBaseController
             }
             Grants::eligibleProgram($grant, $clientId);
             return Db::transaction(static function () use ($cartModel, $positions, $grant, $input) {
-                $result = $cartModel->settle($positions, [Checkout::FIELD => $grant], $input);
+                // V10 runs the installed price adjustments in registration order. Append
+                // this checkout to the same transaction, before the core saves the cart.
+                $marker = bin2hex(random_bytes(16));
+                $active = true;
+                add_hook('after_order_create', static function ($event) use (&$active, $marker, $grant) {
+                    if (!$active || ($event['customfield']['six_voucher_checkout'] ?? null) !== $marker) {
+                        return;
+                    }
+                    $active = false;
+                    Checkout::attach(['id' => $event['id'], 'customfield' => [Checkout::FIELD => $grant]]);
+                });
+                try {
+                    $result = $cartModel->settle($positions, ['six_voucher_checkout' => $marker], $input);
+                } finally {
+                    $active = false;
+                }
                 if (($result['status'] ?? null) !== 200) {
                     return $result;
                 }
